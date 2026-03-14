@@ -72,10 +72,10 @@ export function drawScallopRect(ctx, x, y, w, h, toothSize) {
 export function drawScallopEllipse(ctx, cx, cy, rx, ry, toothSize) {
   const tH = toothSize * 0.26;
   const circ = Math.PI * 2 * Math.max(rx, ry);
-  const notchDiameter = toothSize * 0.5;
-  const toothW = toothSize * 0.35;
+  const notchDiameter = toothSize * 1.2;
+  const toothW = toothSize * 0.55;
   const unitLen = toothW + notchDiameter;
-  const n = Math.max(12, Math.round(circ / unitLen));
+  const n = Math.max(7, Math.round(circ / unitLen));
   const aStep = (Math.PI * 2) / n;
   const toothFrac = toothW / unitLen;
   const notchFrac = 1 - toothFrac;

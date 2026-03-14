@@ -19,9 +19,31 @@ export function saveGallery(gallery) {
 }
 
 /** Trigger a browser download for a stamp. */
-export function downloadStamp(stamp) {
-  const a = document.createElement('a');
-  a.href = stamp.dataUrl;
-  a.download = `stamp-${stamp.id}.png`;
-  a.click();
+export async function downloadStamp(stamp) {
+  const url = stamp.dataUrl;
+  const filename = `stamp-${stamp.cloudinaryId}.png`;
+
+  // Data URLs can be downloaded directly
+  if (url.startsWith('data:')) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    return;
+  }
+
+  // Cloudinary URLs need fetch → blob to avoid CORS download issues
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+  } catch {
+    // Fallback: open in new tab
+    window.open(url, '_blank');
+  }
 }

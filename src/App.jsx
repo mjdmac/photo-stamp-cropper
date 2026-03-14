@@ -3,21 +3,26 @@
    ─────────────────────────────────────────
    Manages view routing (home ↔ cropper),
    gallery state, and toast notifications.
+   Stamps are persisted to Cloudinary via backend
+   with localStorage as offline fallback.
    ─────────────────────────────────────────── */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import ImageUploader from './components/ImageUploader';
 import CanvasCropper from './components/CanvasCropper';
 import StampGallery from './components/StampGallery';
 import Toast from './components/Toast';
 import { ImageIcon } from './icons/Icons';
 import { loadGallery, saveGallery } from './utils/galleryStorage';
+import { uploadStamp, fetchStamps, deleteStamp } from './utils/api';
 
 export default function App() {
-  const [view, setView] = useState('home');     // 'home' | 'cropper'
-  const [image, setImage] = useState(null);      // HTMLImageElement
+  const [view, setView] = useState('home');
+  const [image, setImage] = useState(null);
   const [gallery, setGallery] = useState(loadGallery);
   const [toast, setToast] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   /* ── helpers ── */
   const showToast = useCallback((msg) => {
@@ -25,7 +30,36 @@ export default function App() {
     setTimeout(() => setToast(null), 2400);
   }, []);
 
-  const persist = (next) => { setGallery(next); saveGallery(next); };
+  const persistLocal = (next) => { setGallery(next); saveGallery(next); };
+
+  /* ── Load stamps from backend on mount ── */
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const data = await fetchStamps();
+        const stamps = (data.files || []).map((file) => ({
+          id: file.cloudinaryId || file._id || file.id,
+          dataUrl: file.url || file.secure_url,
+          originalName: file.originalName || '',
+          size: file.size || 0,
+          createdAt: file.uploadedAt || file.created_at || new Date().toISOString(),
+          cloudinaryId: file.cloudinaryId || file.public_id,
+        }));
+        if (!cancelled) {
+          setGallery(stamps);
+          saveGallery(stamps);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch from backend, using local gallery:', err.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
 
   /* ── callbacks ── */
   const handleImageLoad = (img) => {
@@ -33,18 +67,57 @@ export default function App() {
     setView('cropper');
   };
 
-  const handleStampCreated = (stamp) => {
-    persist([stamp, ...gallery]);
+  const handleStampCreated = async (stamp) => {
+    const localStamp = { ...stamp, uploading: true };
+    persistLocal([localStamp, ...gallery]);
     setView('home');
-    showToast('Stamp created!');
+    setUploading(true);
+
+    try {
+      const result = await uploadStamp(stamp.dataUrl, {
+        shape: stamp.shape,
+      });
+
+      const data = await fetchStamps();
+      const stamps = (data.files || []).map((file) => ({
+        id: file.cloudinaryId || file._id || file.id,
+        dataUrl: file.url || file.secure_url,
+        originalName: file.originalName || '',
+        size: file.size || 0,
+        createdAt: file.uploadedAt || file.created_at || new Date().toISOString(),
+        cloudinaryId: file.cloudinaryId || file.public_id,
+      }));
+
+      persistLocal(stamps);
+      showToast('Stamp uploaded!');
+    } catch (err) {
+      console.error('Upload failed:', err.message);
+      const fallback = [{ ...stamp, uploading: false }, ...gallery];
+      persistLocal(fallback);
+      showToast('Saved locally (upload failed)');
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const handleDeleteStamp = (id) => {
-    persist(gallery.filter((s) => s.id !== id));
+  const handleDeleteStamp = async (id) => {
+    const stamp = gallery.find((s) => s.id === id || s.cloudinaryId === id);
+    persistLocal(gallery.filter((s) => s.id !== id && s.cloudinaryId !== id));
+
+    if (stamp?.cloudinaryId) {
+      try {
+        await deleteStamp(stamp.cloudinaryId);
+      } catch (err) {
+        console.warn('Backend delete failed:', err.message);
+      }
+    }
   };
 
   const handleClearAll = () => {
-    persist([]);
+    gallery.forEach((s) => {
+      if (s.cloudinaryId) deleteStamp(s.cloudinaryId).catch(() => {});
+    });
+    persistLocal([]);
     showToast('Gallery cleared');
   };
 
@@ -65,7 +138,6 @@ export default function App() {
   /* ── Home view ── */
   return (
     <div style={styles.page}>
-      {/* Header */}
       <header style={styles.header}>
         <div style={styles.headerInner}>
           <div style={styles.logo}><ImageIcon stroke="#fff" /></div>
@@ -77,16 +149,20 @@ export default function App() {
       </header>
 
       <main style={styles.main}>
-        {/* Upload */}
         <section style={{ marginBottom: 40 }}>
           <ImageUploader onImageLoad={handleImageLoad} />
         </section>
 
-        {/* Gallery */}
         <section>
           <div style={styles.galleryHeader}>
             <h2 style={styles.galleryTitle}>Your Stamps</h2>
             <span style={styles.badge}>{gallery.length}</span>
+            {uploading && (
+              <span style={styles.uploadingBadge}>Uploading…</span>
+            )}
+            {loading && (
+              <span style={styles.uploadingBadge}>Loading…</span>
+            )}
             {gallery.length > 0 && (
               <button onClick={handleClearAll} style={styles.clearBtn}>Clear All</button>
             )}
@@ -154,5 +230,11 @@ const styles = {
     border: '1px solid var(--color-border)',
     color: '#666', borderRadius: 'var(--radius-sm)',
     padding: '4px 12px', fontSize: 11, fontWeight: 600,
+  },
+  uploadingBadge: {
+    fontSize: 11,
+    background: 'rgba(255,180,50,.15)', color: '#ffb432',
+    padding: '2px 10px', borderRadius: 20, fontWeight: 600,
+    animation: 'fadeIn .3s ease',
   },
 };
