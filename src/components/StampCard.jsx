@@ -1,14 +1,11 @@
 /* ───────────────────────────────────────────
    StampCard
-   ─────────────────────────────────────────
-   Single gallery card showing a stamp preview
-   with Download and Delete actions.
    ─────────────────────────────────────────── */
 
 import React, { useState } from 'react';
 import { DownloadIcon, TrashIcon } from '../icons/Icons';
 
-export default function StampCard({ stamp, onDelete, onDownload }) {
+export default function StampCard({ stamp, onDelete, onPreview }) {
   const [hover, setHover] = useState(false);
 
   return (
@@ -27,27 +24,35 @@ export default function StampCard({ stamp, onDelete, onDownload }) {
         transform: hover ? 'translateY(-4px) scale(1.02)' : 'none',
       }}
     >
-      {/* Preview */}
-      <div style={styles.preview}>
+      {/* Preview — click/tap image */}
+      <div
+        onClick={() => onPreview(stamp)}
+        style={{ ...styles.preview, cursor: 'pointer' }}
+      >
         <img
           src={stamp.dataUrl}
-          alt={`Stamp ${stamp.id}`}
+          alt={`Stamp ${stamp.cloudinaryId}`}
           style={styles.img}
         />
+        {hover && (
+          <div style={styles.previewOverlay}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </div>
+        )}
       </div>
 
       {/* Actions */}
       <div style={styles.actions}>
-        <button onClick={() => onDownload(stamp)} style={btnStyle('var(--color-accent)')}>
+        <button onClick={() => z(stamp)} style={btnStyle('var(--color-accent)')}>
           <DownloadIcon /> Download
         </button>
-        <button onClick={() => onDelete(stamp.id)} style={btnStyle('#333')}>
+        <button onClick={() => onDelete(stamp.cloudinaryId)} style={btnStyle('#333')}>
           <TrashIcon /> Delete
         </button>
       </div>
-
-      {/* Shape badge
-      <div style={styles.badge}>{stamp.shape}</div> */}
     </div>
   );
 }
@@ -56,7 +61,7 @@ const btnStyle = (bg) => ({
   display: 'inline-flex', alignItems: 'center', gap: 5,
   background: bg, color: '#fff', border: 'none',
   borderRadius: 'var(--radius-sm)',
-  padding: '6px 14px', fontSize: 12, fontWeight: 600,
+  padding: '6px 10px', fontSize: 11, fontWeight: 600,
   cursor: 'pointer', fontFamily: 'inherit',
   transition: 'opacity .2s',
 });
@@ -65,7 +70,7 @@ const styles = {
   preview: {
     padding: 12,
     display: 'flex', justifyContent: 'center', alignItems: 'center',
-    minHeight: 180,
+    minHeight: 180, position: 'relative',
     background: 'repeating-conic-gradient(#1e1e3a 0% 25%, #22223e 0% 50%) 50%/14px 14px',
   },
   img: {
@@ -73,9 +78,15 @@ const styles = {
     borderRadius: 4, display: 'block',
     filter: 'drop-shadow(0 2px 8px rgba(0,0,0,.3))',
   },
+  previewOverlay: {
+    position: 'absolute', inset: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: 'rgba(0,0,0,.3)',
+    transition: 'opacity .2s',
+  },
   actions: {
     padding: '10px 12px',
-    display: 'flex', gap: 8, justifyContent: 'center',
+    display: 'flex', gap: 6, justifyContent: 'center',
   },
   badge: {
     position: 'absolute', top: 10, right: 10,
